@@ -1,0 +1,77 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset='utf-8'/>
+  <meta name='viewport' content='width=device-width,initial-scale=1'/>
+  <title>fina — smart FA</title>
+  <script src='https://cdn.tailwindcss.com'></script>
+  <script crossorigin src='https://unpkg.com/react@18/umd/react.production.min.js'></script>
+  <script crossorigin src='https://unpkg.com/react-dom@18/umd/react-dom.production.min.js'></script>
+</head>
+<body class='bg-gray-50'>
+  <div id='root' class='min-h-screen p-4'></div>
+  <script>
+  const { useState, useEffect } = React;
+  const ALPHA_KEY = 'REPLACE_WITH_ALPHA_VANTAGE_KEY';
+  const BACKEND_URL = 'REPLACE_WITH_YOUR_BACKEND_URL'; // set to Railway deploy URL
+
+  function parseNum(v){ if(v===null||v===undefined) return NaN; const s=String(v).replace(/[^0-9.\-]/g,''); return s===''?NaN:Number(s); }
+
+  async function fetchFundamentals(symbol){
+    // call backend fundamentals endpoint
+    const url = BACKEND_URL + '/api/fundamentals?symbol=' + encodeURIComponent(symbol);
+    const r = await fetch(url);
+    if(!r.ok) throw new Error('failed fundamentals');
+    return r.json();
+  }
+
+  function CompanyCard({c, onAnalyze}){
+    return React.createElement('div',{className:'bg-white p-4 rounded-xl shadow mb-4'},
+      React.createElement('div',{className:'flex items-center justify-between'},
+        React.createElement('div',{className:'flex items-center gap-3'},
+          React.createElement('img',{src:'assets/fina_logo.png',className:'w-12 h-12 rounded'}),
+          React.createElement('div',null,React.createElement('div',{className:'font-semibold text-lg'},c.name || c.symbol), React.createElement('div',{className:'text-sm text-gray-500'},c.exchange || ''))),
+        React.createElement('div',null,React.createElement('button',{className:'bg-pink-500 text-white px-3 py-1 rounded','onClick':()=>onAnalyze(c)}, 'Generate AI Analysis'))
+      ),
+      c.metrics ? React.createElement('pre',{className:'mt-3 text-sm bg-gray-50 p-2 rounded'}, JSON.stringify(c.metrics,null,2)) : null,
+      c.analysis ? React.createElement('div',{className:'mt-3'}, React.createElement('h4',{className:'font-semibold'}, 'AI Analysis'), React.createElement('div',{className:'text-sm whitespace-pre-wrap'}, c.analysis)) : null
+    );
+  }
+
+  function App(){
+    const [companies,setCompanies] = useState([{symbol:'KO', name:'Coca-Cola Co.'},{symbol:'PEP',name:'PepsiCo, Inc.'},{symbol:'AMZN',name:'Amazon.com, Inc.'},{symbol:'BABA',name:'Alibaba Group Holding Ltd'}]);
+    const [loading,setLoading] = useState(false);
+
+    useEffect(()=>{ companies.forEach(async (c,idx)=>{
+      if(!c.metrics){
+        try{
+          const data = await fetchFundamentals(c.symbol);
+          const metrics = data.metrics;
+          setCompanies(prev=>{ const copy = prev.slice(); copy[idx] = {...c, metrics, name: data.overview?.Name || c.name, exchange: data.overview?.Exchange || ''}; return copy; });
+        }catch(err){ console.error('fund err',err); }
+      }
+    }); },[]);
+
+    async function analyzeCompany(company){
+      if(!company.metrics){ alert('No metrics'); return; }
+      setLoading(true);
+      try{
+        const resp = await fetch(BACKEND_URL + '/api/generate-analysis', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ symbol: company.symbol, metrics: company.metrics }) });
+        const j = await resp.json();
+        setCompanies(prev=> prev.map(p=> p.symbol===company.symbol ? {...p, analysis: j.analysis} : p));
+      }catch(e){ alert('AI failed'); console.error(e); }
+      setLoading(false);
+    }
+
+    return React.createElement('div',{className:'max-w-xl mx-auto p-4'},
+      React.createElement('header',{className:'flex items-center gap-3 mb-4'}, React.createElement('img',{src:'assets/fina_logo.png',className:'w-12 h-12'}), React.createElement('h1',{className:'text-xl font-bold'}, 'fina')),
+      React.createElement('p',{className:'text-sm text-gray-600 mb-4'}, 'Mobile-first smart fundamental analysis. Preloaded: KO vs PEP and AMZN vs BABA.'),
+      companies.map(c=> React.createElement(CompanyCard,{key:c.symbol,c:c,onAnalyze:analyzeCompany})),
+      loading ? React.createElement('div',{className:'text-sm text-gray-500 mt-2'}, 'Generating AI analysis...') : null
+    );
+  }
+
+  ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+  </script>
+</body>
+</html>
